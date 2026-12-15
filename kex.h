@@ -311,6 +311,7 @@ int	 kex_input_kexinit(int, uint32_t, struct ssh *);
 int	 kex_input_ext_info(int, uint32_t, struct ssh *);
 int	 kex_protocol_error(int, uint32_t, struct ssh *);
 int	 kex_derive_keys(struct ssh *, u_char *, u_int, const struct sshbuf *);
+void	 kex_reset_keys(struct kex *);
 int	 kex_send_newkeys(struct ssh *);
 int	 kex_start_rekex(struct ssh *);
 int	 kex_server_update_ext_info(struct ssh *);

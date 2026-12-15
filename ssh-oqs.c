@@ -29,9 +29,9 @@
 #include <stdarg.h>
 
 #include "log.h"
+#define SSHKEY_INTERNAL
 #include "oqs-utils.h"
 #include "sshbuf.h"
-#define SSHKEY_INTERNAL
 #include "sshkey.h"
 #include "ssherr.h"
 #include "ssh.h"
