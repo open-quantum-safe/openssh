@@ -22,3 +22,64 @@ jobs:
       run: ./oqs-test/run_tests.sh
     - name: Ensure we have the ssh and sshd syntax right once for each algorithm
       run: python3 oqs-test/try_connection.py doone
+
+  mayo5_stack_limit:
+    name: EXPECTED FAILURE - MAYO-5 stack overflow at 1 MiB (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # pin@v4
+    - name: Build OQS OpenSSH in Alpine
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        docker run -d --name mayo5-builder \
+          -v "$GITHUB_WORKSPACE:/src" \
+          -w /src \
+          alpine:3.22 sleep infinity
+
+        cleanup() {
+          docker rm -f mayo5-builder >/dev/null 2>&1 || true
+        }
+        trap cleanup EXIT
+
+        docker exec mayo5-builder sh -euxc '
+          cat /etc/alpine-release
+          apk add --no-cache \
+            autoconf automake bash build-base ca-certificates cmake git \
+            libtool linux-headers linux-pam-dev ninja openssl-dev perl \
+            python3 zlib-dev
+
+          mkdir -p -m 0755 /var/empty
+          grep -q "^sshd:" /etc/group || addgroup -S sshd
+          grep -q "^sshd:" /etc/passwd || adduser -S -D -H -h /var/empty -s /bin/false -G sshd sshd
+
+          ./oqs-scripts/clone_liboqs.sh
+          ./oqs-scripts/build_liboqs.sh
+          VMCI=true WITH_OPENSSL=true ./oqs-scripts/build_openssh.sh
+        '
+
+        docker commit mayo5-builder mayo5-alpine-built:local
+        cleanup
+        trap - EXIT
+
+        docker run --rm --platform linux/amd64 \
+          --ulimit stack=1048576:1048576 \
+          -v "$GITHUB_WORKSPACE:/src" \
+          -w /src \
+          mayo5-alpine-built:local \
+          python3 oqs-test/mayo5_stack_limit.py
+
+    - name: Report expected MAYO-5 failure
+      run: |
+        echo "::warning title=EXPECTED FAILURE::Known MAYO-5 bug reproduced: signing crashes with SIGSEGV (exit 139) on devices using the default ulimit of 1 MiB (Linux stack limit)."
+
+        {
+          echo "## ⚠️ Expected failure — known MAYO-5 bug"
+          echo ""
+          echo "MAYO-5 signing still crashes with SIGSEGV (exit 139) when the Linux stack limit is 1 MiB."
+          echo "The bug is reproduced, not fixed."
+        } >> "$GITHUB_STEP_SUMMARY"
